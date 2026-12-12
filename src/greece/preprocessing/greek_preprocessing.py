@@ -59,7 +59,8 @@ def process_split(df, split_name):
     print(f"\nProcessing {split_name} split...")
     
     # Map column names
-    df = df.rename(columns=FEATURE_MAPPING)
+    df = df.rename(columns=FEATURE_MAPPING).copy()
+    df['windspeed_kph'] = df['windspeed_kph'] * 3.6
     
     stations = sorted(df['station'].unique().tolist())
     station_to_id = {st: idx for idx, st in enumerate(stations)}
@@ -100,69 +101,35 @@ def process_split(df, split_name):
     df["month_sin"] = np.sin(2.0 * np.pi * (months - 1) / 12.0).astype(np.float32)
     df["month_cos"] = np.cos(2.0 * np.pi * (months - 1) / 12.0).astype(np.float32)
     
-    # Extract station records for EVERY timestep
-    print("Building station records lookup...")
-    
-    # We will build a list of length num_times, where each element is a list of 31 station records
-    # To do this efficiently, we can use group_by or just iterate since it's already sorted by Timestamp then Station_ID
-    # But it's easier to reshape a list of all dicts.
-    
-    # Pre-calculate a list of all rows as dicts to avoid iterrows
-    df_records = df.to_dict('records')
-    
-    # df is sorted by Timestamp, then Station_ID. 
-    # So every num_stations (31) rows correspond to one timestamp.
-    timestamps = df["Timestamp"].drop_duplicates().sort_values().tolist()
-    num_stations = len(stations)
-    num_times = len(timestamps)
-    
-    station_records_over_time = []
-    
-    for t_idx in range(num_times):
-        start_idx = t_idx * num_stations
-        end_idx = start_idx + num_stations
-        time_rows = df_records[start_idx:end_idx]
-        
-        t_records = []
-        for row in time_rows:
-            record = {
-                "Station_ID": int(row["Station_ID"]),
-                "Station": str(row["station"]),
-                "Latitude": float(row["latitude"]),
-                "Longitude": float(row["longitude"]),
-                "Wind_Speed": float(row["windspeed_kph"]),
-                "Temperature": float(row["temp_c"]),
-                "Humidity": float(row["humidity"]),
-                "Pressure": float(row["pressure_mb"]),
-                "PM2.5": float(row["pm2_5"]),
-                "PM10": float(row["pm10"]),
-                "CO": float(row["co"]),
-                "NO2": float(row["no2"])
-            }
-            t_records.append(record)
-        
-        # Sort by Station_ID just to be safe
-        t_records.sort(key=lambda x: x["Station_ID"])
-        station_records_over_time.append(t_records)
-        
-    print("Station records lookup built.")
-    
-    num_features = len(FEATURE_COLUMNS)
-    X = np.zeros((num_times, num_stations, num_features), dtype=np.float32)
-    Y = np.zeros((num_times, num_stations, 1), dtype=np.float32)
-    
-    timestamp_to_index = {ts: idx for idx, ts in enumerate(timestamps)}
-    
-    # Vectorized X and Y array assignment
-    t_indices = df['Timestamp'].map(timestamp_to_index).values
-    s_indices = df['Station_ID'].values.astype(int)
-    
-    for f_idx, feature in enumerate(FEATURE_COLUMNS):
-        X[t_indices, s_indices, f_idx] = df[feature].values.astype(np.float32)
-        
-    Y[t_indices, s_indices, 0] = df["pm2_5"].values.astype(np.float32)
-        
-    return X, Y, station_records_over_time
+    # The spatial encoder only reads coordinates and wind during a batch.
+    n = len(stations)
+    if not (df['Station_ID'].to_numpy().reshape(-1, n) == np.arange(n)).all():
+        raise ValueError("Incomplete station grid after resampling")
+    x = df[FEATURE_COLUMNS].to_numpy(dtype=np.float32).reshape(-1, n, len(FEATURE_COLUMNS))
+    coords = df[['latitude', 'longitude']].to_numpy(dtype=np.float32).reshape(-1, n, 2)
+    if not np.isfinite(coords).all() or not np.isfinite(x).all():
+        raise ValueError("Missing coordinates or features after interpolation")
+    return x, x[:, :, :1], HourlyRecords(x, coords, stations)
+
+
+class HourlyRecords:
+    """Materialize only the station dictionaries used in the current minibatch."""
+    def __init__(self, x, coords, stations):
+        self.x = x
+        self.coords = coords
+        self.stations = stations
+
+    def __len__(self):
+        return len(self.x)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[i] for i in range(*index.indices(len(self)))]
+        return [dict(Station_ID=i, Station=name, Latitude=float(lat), Longitude=float(lon),
+                     Wind_Speed=float(row[7]), Temperature=float(row[4]), Humidity=float(row[5]),
+                     Pressure=float(row[6]), PM10=float(row[1]), CO=float(row[2]), NO2=float(row[3]),
+                     **{'PM2.5': float(row[0])})
+                for i, (name, (lat, lon), row) in enumerate(zip(self.stations, self.coords[index], self.x[index]))]
 
 
 
@@ -228,3 +195,4 @@ if __name__ == "__main__":
     print("Val Y shape:", data["Y_val"].shape)
     print("Test X shape:", data["X_test"].shape)
     print("Test Y shape:", data["Y_test"].shape)
+

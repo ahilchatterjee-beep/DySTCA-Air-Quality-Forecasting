@@ -1,33 +1,15 @@
-# DySTCA Data Validation Report
+# Data checks for the manuscript revision
 
-## 1. Overview
-This report confirms that the DySTCA datasets correctly implement the temporal and spatial structures required for the multi-horizon forecasting experiments, specifically enforcing the raw structures of the original raw observations.
+The verification run used the two CSVs identified by SHA-256 in [the experiment manifest](EXPERIMENT_MANIFEST.json). The CSV pipeline builds samples directly from timestamp and station keys. Window selection applies to features, labels and station histories together.
 
-## 2. Delhi Dataset (delhi-weather-aqi-2025.csv)
-- **Stations**: 6
-- **Features**: 14 (meteorological + cyclic temporal embeddings)
-- **Native Sampling Interval**: 1 hour
-- **Lookback**: 168 hours (168 steps)
-- **Forecast**: 24 hours (24 steps)
+| Data | Training windows | Validation windows | Test windows | Stations | Input hours | Forecast hours |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Delhi | 5,998 | 1,094 | 1,095 | 6 | 168 | 24 |
+| Greece | 30,500 | 6,383 | 6,386 | 31 | 168 | 24 |
 
-The processed `.pt` sequence generated matches:
-`X: [samples, 168, 6, 14]`
-`Y: [samples, 6, 24]`
+Delhi has 8,760 hourly timestamps. The chronological partition excludes 191 window origins at each boundary. Feature and target scalers use training windows only. The PM₂.₅ series for Anand Vihar, Connaught Place and Rohini coincide, as do the series for Dwarka, IGI Airport and Okhla Phase III. The six locations have distinct meteorological histories. These two target profiles limit inference about spatial generalization.
 
-## 3. Greece Dataset (greek_urban_air_quality_2020_2024.csv)
-The Greek dataset was independently preprocessed to verify its properties and ensure the spatial/temporal structure is genuinely different from the Delhi topology.
-- **Stations**: 31
-- **Features**: 14
-- **Native Sampling Interval**: 3 hours (Confirmed via strict `assert mode_diff_hours == 3.0`)
-- **Lookback**: 72 hours (24 native steps of 3 hours each)
-- **Forecast**: 24 hours (8 native steps of 3 hours each)
+Greek observations are split chronologically before within-split interpolation from three-hourly timestamps to hourly values. The validation and test targets include interpolated values. The scaler fits use training observations only. Annual and seasonal conclusions should account for this resampling. The source wind field in m/s is converted to km/h.
 
-The processed sequence tensor shapes match:
-`X: [samples, 24, 31, 14]`
-`Y: [samples, 31, 8]`
+The test suite checks both endpoints of each partition, tensor shapes and raw wind alignment. Older serialized caches are optional legacy artifacts. The revised runner uses the CSVs independently of those caches.
 
-**Key Note**: The data pipeline strictly preserves the native 3-hour recording interval rather than interpolating to 1-hour boundaries, ensuring real-world deployment realism for the Greek geographic topology.
-
-## 4. Integrity Assertion
-- The preprocessing hashes for the Delhi `quality_controlled_sequences_fixed.pt` and the Greece `quality_controlled_sequences_fixed.pt` were cryptographically compared and verified to be entirely distinct artifacts, solving the previous duplication bug.
-- Validation scripts enforce `assert delhi_hash != greece_hash`.

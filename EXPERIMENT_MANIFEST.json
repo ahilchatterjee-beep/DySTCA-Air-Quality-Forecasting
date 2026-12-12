@@ -1,38 +1,77 @@
 {
-    "project": "DySTCA_Kaggle_Experiments",
-    "version": "1.1.0",
-    "description": "Reproducibility package for Dynamic Spatio-Temporal Cross-Attention",
-    "experiments": {
-        "baseline_delhi": {
-            "status": "COMPLETED",
-            "seed": 42,
-            "horizon": 24,
-            "lookback": 168
-        },
-        "multiseed_robustness": {
-            "status": "COMPLETED",
-            "seeds": [42, 123, 2024, 3407, 9999]
-        },
-        "ablation_suite": {
-            "status": "COMPLETED",
-            "variants": [
-                "full",
-                "wo_tcn",
-                "wo_gat",
-                "wo_dynamic_graph",
-                "wo_cross_attention"
-            ]
-        },
-        "autoregressive_delhi": {
-            "status": "COMPLETED",
-            "notes": "Reduced batch size to 4 for memory constraints"
-        },
-        "greece_spatial_evaluation": {
-            "status": "COMPLETED",
-            "notes": "Native 3-hour interval, 1 forecast step"
-        },
-        "computational_benchmark": {
-            "status": "COMPLETED"
-        }
+  "base_commit": "3501b735ac7cff1c61cf0d28d716108e4c8ce997",
+  "source_data": {
+    "delhi": {
+      "file": "delhi-weather-aqi-2025.csv",
+      "sha256": "85fb91da20655b421dad74bf7f00445ffd8598e16854abfc296244ceed42ad50",
+      "windows": [
+        5998,
+        1094,
+        1095
+      ]
+    },
+    "greece": {
+      "file": "greek_urban_air_quality_2020_2024.csv",
+      "sha256": "9648b8820115402235c1b9d38a5ce7f3f9d62c4ff75ba8bb854ab6becbf16937",
+      "windows": [
+        30500,
+        6383,
+        6386
+      ]
     }
+  },
+  "historical": {
+    "source": "Kaggle console transcription, rounded at display precision. Original weights and graph metadata are not in the log.",
+    "seeds": [
+      42,
+      123,
+      2024,
+      3407,
+      9999
+    ],
+    "test_mae": [
+      31.86,
+      31.73,
+      31.76,
+      31.75,
+      31.62
+    ],
+    "test_rmse": [
+      48.33,
+      48.22,
+      48.28,
+      48.26,
+      48.07
+    ],
+    "test_r2": [
+      0.4615,
+      0.4641,
+      0.4626,
+      0.4631,
+      0.4674
+    ],
+    "epochs": 100,
+    "full_ablation_test": {
+      "mae": 31.88,
+      "rmse": 48.33,
+      "r2": 0.4615
+    },
+    "component_ablation_logs": "unavailable",
+    "archived_results": "Legacy results/ summaries include development trials. Do not aggregate across runs."
+  },
+  "revision": {
+    "status": "smoke-tested",
+    "lookback_hours": 168,
+    "forecast_hours": 24,
+    "experiments": [
+      "baseline",
+      "multiseed",
+      "ablation",
+      "baselines",
+      "greece",
+      "benchmark"
+    ],
+    "output": "runs/<mode>/<UTC identifier>/",
+    "full_training": "pending"
+  }
 }

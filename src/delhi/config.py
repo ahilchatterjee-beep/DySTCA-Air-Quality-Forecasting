@@ -148,7 +148,7 @@ TARGET_COLUMN = "pm2_5"
 # ==========================================================
 
 # Batch size.
-BATCH_SIZE = 4
+BATCH_SIZE = 32
 
 
 # Learning rate.
@@ -157,7 +157,7 @@ LEARNING_RATE = 0.0003
 
 
 # Maximum number of epochs.
-MAX_EPOCHS = 1
+MAX_EPOCHS = 100
 
 
 # ==========================================================

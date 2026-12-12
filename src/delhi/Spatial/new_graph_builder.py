@@ -680,7 +680,16 @@ class GraphBuilder:
         # wind_speeds: [..., N, 1]
         # distance_decay: [N, N] -> broadcast to [..., N, N]
         decay = torch.exp(-self.k * distance_matrix.to(wind_speeds.device, dtype=wind_speeds.dtype))
-        S = wind_speeds.unsqueeze(-1) * decay.unsqueeze(0) if wind_speeds.dim() == 2 else wind_speeds.unsqueeze(-1) * decay
+        if getattr(self, "distance_only", False):
+            # Symmetric 1-nearest-neighbor graph, including the diagonal.
+            distance = distance_matrix.to(wind_speeds.device).clone()
+            distance.fill_diagonal_(float('inf'))
+            adjacency = torch.zeros_like(distance, dtype=wind_speeds.dtype)
+            adjacency.scatter_(1, distance.argmin(1, keepdim=True), 1)
+            adjacency = torch.maximum(adjacency, adjacency.T)
+            adjacency.fill_diagonal_(1)
+            return adjacency.expand(*wind_speeds.shape[:-1], *adjacency.shape)
+        S = wind_speeds.unsqueeze(-1) * decay
 
         adj = (S >= self.similarity_threshold).to(wind_speeds.dtype)
 
